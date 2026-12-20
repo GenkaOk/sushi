@@ -248,7 +248,10 @@ pub fn seal(config: *ModelConfig, b: Before, arena: bills.ArenaAt) !void {
             .refused => {},
         }
         var line: [640]u8 = undefined;
-        log.err("{s}\n", .{contextRefusalLine(&line, .{ .context = ctx, .needed = terms.at(@max(ctx.tokens, 1)), .bill = bill.sum(), .budget = l.budget(), .room = room, .fits = fits, .chunk = config.static_prefill_chunk, .min = min, .rung = rung })});
+        const text = contextRefusalLine(&line, .{ .context = ctx, .needed = terms.at(@max(ctx.tokens, 1)), .bill = bill.sum(), .budget = l.budget(), .room = room, .fits = fits, .chunk = config.static_prefill_chunk, .min = min, .rung = rung });
+        log.err("{s}\n", .{text});
+        l.seal_refusal_len = @min(text.len, l.seal_refusal.len);
+        @memcpy(l.seal_refusal[0..l.seal_refusal_len], text[0..l.seal_refusal_len]);
         return error.ContextDoesNotFit;
     }
     if (ctx.source == .auto) config.pinned_context = ctx.tokens;
@@ -302,7 +305,7 @@ pub fn contextRefusalLine(buf: []u8, r: ContextRefusal) []const u8 {
         .pinned => "no prefill chunk holds it, and the session keeps the context it advertised: free memory, or restart the server",
         .auto => "not one token fits at any prefill chunk: free memory",
     };
-    return std.fmt.bufPrint(buf, "[ledger] {s} of {d} tokens needs {d} MB beside the model bill of {d} MB at a prefill chunk of {d} rows; the budget of {d} MB leaves {d} MB, which holds {d} tokens; {s}", .{ label, r.context.tokens, bills_policy.mbUp(r.needed), r.bill / mb, r.chunk, r.budget / mb, r.room / mb, r.fits, remedy }) catch "[ledger] the context does not fit";
+    return std.fmt.bufPrint(buf, "[ledger] {s} of {d} tokens needs {d} MB beside the model bill of {d} MB at a prefill chunk of {d} rows; the budget of {d} MB leaves {d} MB ({d} MB short), which holds {d} tokens; {s}", .{ label, r.context.tokens, bills_policy.mbUp(r.needed), r.bill / mb, r.chunk, r.budget / mb, r.room / mb, bills_policy.mbUp(r.needed -| r.room), r.fits, remedy }) catch "[ledger] the context does not fit";
 }
 
 /// Why a request's `kv_quant` is refused, in one text (D103), or null when the load takes it. A load on the ledger serves

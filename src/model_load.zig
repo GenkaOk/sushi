@@ -1047,7 +1047,14 @@ pub fn doLoadOnInferenceThread(sch: *Scheduler, params: anytype) !void {
     }
     weights_mod.settleLoadLatch(had_error_at_start);
     try bills.refuseLoadChunkBelowMin(params.config);
-    try cooler_lifecycle.sealLedger(params.config, xfm_ptr, txn.engine_before);
+    cooler_lifecycle.sealLedger(params.config, xfm_ptr, txn.engine_before) catch |e| {
+        if (e == error.ContextDoesNotFit) if (params.config.static_ledger) |l| {
+            if (l.seal_refusal_len > 0) {
+                if (@TypeOf(params) == *LoadRequest) params.recordRefusalText(l.seal_refusal[0..l.seal_refusal_len]);
+            }
+        };
+        return e;
+    };
     {
         const wired_t0 = load_clock.now();
         try weights_mod.settleWiredPin();

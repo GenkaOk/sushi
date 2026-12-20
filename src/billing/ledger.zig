@@ -105,6 +105,10 @@ pub const Ledger = struct {
     model_bill_bytes: std.atomic.Value(u64) = .init(0),
     /// Sealed served context (`ctx.tokens`), guaranteed to stay <= `context` across any `cede`.
     served_context: std.atomic.Value(u32) = .init(0),
+    /// The context refusal a failed seal wrote (`contextRefusalLine`), so the load's caller surfaces it to the
+    /// user instead of a generic "not enough memory". Written by the inference thread before the error returns.
+    seal_refusal: [640]u8 = undefined,
+    seal_refusal_len: usize = 0,
     /// Context ceiling (`bills.ledgerWindow(config)`) used by `contextFor` when recomputing `context`.
     window: std.atomic.Value(u32) = .init(0),
     /// Non-cedable budget floor fixed at the seal (`@min(budget, model_bill + max(1, max_concurrent) * terms.at(ctx))`).

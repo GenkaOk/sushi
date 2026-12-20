@@ -69,7 +69,7 @@ test "static bill: a context one byte short of the room names a need above the r
     var buf: [640]u8 = undefined;
     const line = contextRefusalLine(&buf, .{ .context = .{ .tokens = 65536, .source = .setting }, .needed = 8000 * mb + 1, .bill = 40000 * mb, .budget = 48000 * mb, .room = 8000 * mb, .fits = 65535, .chunk = 8192, .min = 512, .rung = null });
     try testing.expect(std.mem.indexOf(u8, line, "needs 8001 MB beside the model bill") != null);
-    try testing.expect(std.mem.indexOf(u8, line, "leaves 8000 MB") != null);
+    try testing.expect(std.mem.indexOf(u8, line, "leaves 8000 MB (1 MB short)") != null);
 }
 
 test "static bill: postReleaseRefusal yields wait when unreleasable .parked short falls while another request runs" {
