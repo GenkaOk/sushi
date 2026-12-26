@@ -1035,7 +1035,11 @@ pub const BurstController = struct {
 /// stays at the weak cap (the neural MTP cap when one is set), so wide verify rows are spent only
 /// on confirmed copies.
 pub fn capForMatch(wide_cap: u32, weak_cap: u32, suffix: u32) u32 {
-    return if (suffix >= STRONG_SUFFIX) wide_cap else @min(wide_cap, weak_cap);
+    const strong_min: u32 = blk: {
+        const raw = std.c.getenv("SUSHI_MTP_LOOKUP_STRONG_MIN") orelse break :blk STRONG_SUFFIX;
+        break :blk std.fmt.parseInt(u32, std.mem.span(raw), 10) catch STRONG_SUFFIX;
+    };
+    return if (suffix >= strong_min) wide_cap else @min(wide_cap, weak_cap);
 }
 
 /// Draft length for a match, or 0 to run MTP: an ordinary match must agree across a line
