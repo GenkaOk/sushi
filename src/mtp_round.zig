@@ -334,6 +334,12 @@ pub fn mtpLookupIndex(self: *Generator, allocator: std.mem.Allocator) !*mtp_look
     return self.ensureLookupIndex(allocator);
 }
 
+fn researchEnvOn(name: [*:0]const u8) bool {
+    const v = std.c.getenv(name) orelse return false;
+    const s = std.mem.span(v);
+    return s.len > 0 and !std.mem.eql(u8, s, "0") and !std.mem.eql(u8, s, "false") and !std.mem.eql(u8, s, "off");
+}
+
 fn mtpBuildLookupChain(self: *Generator, allocator: std.mem.Allocator, plan: MtpRoundPlan, t1: u32, group_max_width: ?u32) !?MtpPreDraft {
     const idx = try mtpLookupIndex(self, allocator);
     const remaining: u32 = @intCast(self.max_tokens -| self.completion_tokens -| 1);
@@ -343,7 +349,17 @@ fn mtpBuildLookupChain(self: *Generator, allocator: std.mem.Allocator, plan: Mtp
     const base_cap = depth_bounds.lookupCap(base_draft_cap, bounds);
     const lookup_cap = if (group_max_width) |w| @min(base_cap, w) else base_cap;
     if (lookup_cap == 0) return null;
-    const got = idx.matchBest(t1, lookup_cap);
+    const use_burst = researchEnvOn("SUSHI_MTP_LOOKUP_BURST");
+    var burst_match: ?mtp_lookup.BurstMatch = null;
+    const got: ?mtp_lookup.Match = if (use_burst) blk: {
+        burst_match = idx.matchBurst(t1, lookup_cap, 0);
+        if (burst_match) |bm| {
+            var m = bm.match;
+            m.draft = m.draft[0..@min(m.draft.len, bm.available)];
+            break :blk m;
+        }
+        break :blk null;
+    } else idx.matchBest(t1, lookup_cap);
     const kv = self.mtpKvLen();
     const src = MtpCostSource.init(self.mtp_ev_costs, kv, if (mtpCostTableEnabled()) &self.xfm.spec.round_cost else null);
     const price_width = if (group_max_width != null) plan.m_lo else mtpLookupPriceWidth(plan, self.mtp_lookup.round_drafted_ema);
@@ -352,6 +368,9 @@ fn mtpBuildLookupChain(self: *Generator, allocator: std.mem.Allocator, plan: Mtp
     const weak_cap = if (bounds.max != 0) @min(base_draft_cap, bounds.max) else lookup_cap;
     const k = @min(gate_k, mtp_lookup.capForMatch(lookup_cap, weak_cap, got.?.suffix));
     if (k == 0 or k < depth_bounds.floorFor(bounds, lookup_cap)) return null;
+    if (use_burst) {
+        if (burst_match) |bm| idx.lockBurst(bm);
+    } else if (researchEnvOn("SUSHI_MTP_LOOKUP_LOCK")) idx.lock(got.?);
     const Once = struct {
         var logged = false;
     };
